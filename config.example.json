@@ -1,0 +1,7 @@
+{
+  "database": "var/queue.sqlite",
+  "routing": "routing.json",
+  "catalog": "var/sessions.json",
+  "http": { "port": 8793, "allowedOrigins": [] },
+  "windows": { "nodeExecutable": "node.exe", "applications": {} }
+}

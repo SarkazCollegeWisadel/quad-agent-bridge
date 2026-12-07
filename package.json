@@ -1,0 +1,14 @@
+{
+  "name": "quad-agent-bridge",
+  "version": "0.1.0",
+  "description": "A local, configurable queue and task receipt bus for multiple agents",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "node bin/bridge.mjs http",
+    "stdio": "node bin/bridge.mjs stdio"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "agents": ["coordinator", "planner", "builder", "runner"],
+  "taskTypes": {
+    "intake": "coordinator",
+    "planning": "planner",
+    "design": "planner",
+    "implementation": "builder",
+    "verification": "builder",
+    "small-task": "runner"
+  },
+  "maxHops": 3
+}
