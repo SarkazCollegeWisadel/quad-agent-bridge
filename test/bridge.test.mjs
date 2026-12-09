@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createCatalog } from '../lib/catalog.mjs';
@@ -154,4 +155,60 @@ test('stdio emits only newline-delimited MCP responses', async t => {
   const replies = Buffer.concat(chunks).toString('utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(replies.map(reply => reply.id), [1, 2]);
   assert.ok(replies[1].result.tools.some(entry => entry.name === 'quad_ack'));
+});
+
+test('quad_memory_read forwards read-only search/context over Streamable HTTP and fails closed when unconfigured', async t => {
+  const { store, cfg, root } = fixture(t);
+  const unconfigured = createMcp(cfg, store);
+  const errReply = await unconfigured(tool('quad_memory_read', { query: 'study desk' }));
+  assert.equal(errReply.result.isError, true);
+  assert.equal(decode(errReply).code, 'MEMORY_NOT_CONFIGURED');
+
+  const memToken = randomBytes(20).toString('base64url');
+  const tokenFile = join(root, 'mem.token');
+  writeFileSync(tokenFile, `${memToken}\n`, 'utf8');
+
+  let seenAuth = '';
+  const mockMemory = createServer((req, res) => {
+    seenAuth = req.headers.authorization || '';
+    const chunks = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const toolName = body.params?.name;
+      const query = body.params?.arguments?.query;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      if (toolName === 'memory_search') {
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify({ results: [{ id: 'desk', query }] }) }] } }));
+      } else {
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: `[context] ${query}` }] } }));
+      }
+    });
+  });
+  t.after(async () => {
+    mockMemory.closeAllConnections();
+    await new Promise(resolve => mockMemory.close(resolve));
+  });
+  mockMemory.listen(0, '127.0.0.1');
+  await once(mockMemory, 'listening');
+
+  const memCfg = {
+    ...cfg,
+    memoryMcp: {
+      url: `http://127.0.0.1:${mockMemory.address().port}/mcp`,
+      tokenFile,
+      searchTool: 'memory_search',
+      contextTool: 'memory_context',
+      timeoutMs: 5000,
+    },
+  };
+  const mcp = createMcp(memCfg, store);
+  const searchReply = await mcp(tool('quad_memory_read', { action: 'search', query: '学习台' }));
+  assert.equal(searchReply.result.isError, undefined);
+  assert.equal(seenAuth, `Bearer ${memToken}`);
+  assert.equal(decode(searchReply).data.results[0].id, 'desk');
+
+  const ctxReply = await mcp(tool('quad_memory_read', { action: 'context', query: '学习台' }));
+  assert.equal(ctxReply.result.isError, undefined);
+  assert.equal(decode(ctxReply).text, '[context] 学习台');
 });

@@ -29,7 +29,7 @@ async function main() {
     if (!line.trim()) continue;
     let reply;
     try {
-      reply = line.length <= 131_072 ? dispatch(JSON.parse(line)) : { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
+      reply = line.length <= 131_072 ? await dispatch(JSON.parse(line)) : { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
     } catch {
       reply = { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } };
     }
